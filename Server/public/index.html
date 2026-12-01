@@ -1,0 +1,406 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+  <meta name="theme-color" content="#04060b">
+  <title>LINK</title>
+  <style>
+    * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+    html, body { margin:0; height:100%; overflow:hidden; overscroll-behavior:none; }
+    body {
+      --accent:#e8f0ff; --cyan:#1ae6ff; --amber:#ffae29; --magenta:#ff2ab8;
+      background:#04060b; color:#e8f0ff;
+      font-family:Bahnschrift,"DIN Alternate","Avenir Next Condensed","Segoe UI",-apple-system,"Noto Sans JP",sans-serif;
+      text-align:center; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none;
+      transition:background-color .15s;
+    }
+    body.flash { background-color:color-mix(in srgb, var(--accent) 35%, #04060b); }
+    .screen { position:fixed; inset:0; display:none; flex-direction:column;
+      padding:max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left)); }
+    .screen.on { display:flex; }
+    button { font:inherit; color:inherit; border:0; background:none; cursor:pointer; touch-action:manipulation; }
+    button:disabled { opacity:.4; }
+
+    /* ---- link ---- */
+    #setup { justify-content:center; align-items:center; gap:22px; overflow-y:auto; }
+    .mark { font-size:64px; font-weight:700; letter-spacing:.08em; line-height:1; }
+    .rule { display:flex; gap:6px; width:180px; margin:10px auto 0; }
+    .rule i { flex:1; height:4px; }
+    .rule i:nth-child(1) { background:var(--cyan); } .rule i:nth-child(2) { background:var(--amber); } .rule i:nth-child(3) { background:var(--magenta); }
+    #connect { width:180px; height:180px; border-radius:50%; border:2px solid #e8f0ff; font-size:26px; font-weight:700; letter-spacing:.12em;
+      box-shadow:0 0 40px rgba(232,240,255,.15), inset 0 0 30px rgba(232,240,255,.08); }
+    #connect:active { background:rgba(232,240,255,.12); }
+    #connect.busy { animation:breathe 1.2s ease-in-out infinite; }
+    @keyframes breathe { 50% { box-shadow:0 0 70px rgba(232,240,255,.35), inset 0 0 40px rgba(232,240,255,.2); } }
+    .status { min-height:1.4em; font-size:15px; color:#9fb0c6; letter-spacing:.06em; }
+    .room { font-size:13px; letter-spacing:.3em; color:#5d6c80; }
+    details { max-width:420px; text-align:left; color:#8a99ad; font-size:13px; line-height:1.7; font-family:-apple-system,"Noto Sans JP",sans-serif; }
+    summary { text-align:center; letter-spacing:.1em; }
+
+    /* ---- controller ---- */
+    .bar { display:flex; gap:8px; flex:0 0 auto; }
+    .bar button { flex:1; height:42px; font-size:14px; font-weight:700; letter-spacing:.14em; color:#9fb0c6;
+      border:1px solid #1e2836; border-radius:8px; }
+    .bar button:active { background:#141c28; }
+    #banner { display:none; margin-top:8px; padding:8px; border-radius:8px; background:#3a1d00; color:#ffd59a; font-size:13px; letter-spacing:.12em; }
+    #banner.on { display:block; }
+    .stage { flex:1 1 auto; min-height:0; margin-top:10px; position:relative; }
+    .zone { position:absolute; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px;
+      border-radius:18px; touch-action:none; border:1.5px solid color-mix(in srgb, var(--accent) 55%, transparent);
+      background:radial-gradient(70% 60% at 50% 50%, color-mix(in srgb, var(--accent) 14%, transparent), transparent), #070a11;
+      transition:background-color .06s, box-shadow .06s; }
+    .zone.down { background-color:color-mix(in srgb, var(--accent) 32%, #070a11);
+      box-shadow:inset 0 0 80px color-mix(in srgb, var(--accent) 50%, transparent); }
+    .zone * { pointer-events:none; }
+    .glyph { font-size:30px; font-weight:700; letter-spacing:.22em; color:var(--accent); }
+    .sub { font-size:13px; letter-spacing:.3em; color:#7d8aa0; }
+    #zoneM { inset:0; }
+    #zoneA { left:0; right:0; top:0; bottom:calc(50% + 5px); }
+    #zoneB { left:0; right:0; top:calc(50% + 5px); bottom:0; }
+    .turn { display:flex; flex-direction:column; align-items:center; gap:10px; transition:transform .25s; }
+
+    /* hilt: the whole screen is a light */
+    body.m-blade #zoneM { border-color:transparent;
+      background:linear-gradient(180deg, color-mix(in srgb, var(--accent) 35%, #04060b), #04060b 70%); }
+    /* charge ring */
+    #ring { width:150px; height:150px; display:none; }
+    body.m-lancer #ring { display:block; }
+    #ring circle { fill:none; stroke-width:8; }
+    #ringTrack { stroke:#1b2330; }
+    #ringFill { stroke:var(--accent); stroke-linecap:round; transform:rotate(-90deg); transform-origin:50% 50%; }
+    #ringFill.full { stroke:#fff; }
+
+    /* menu: three holds */
+    #holds { position:absolute; left:0; right:0; bottom:0; height:150px; display:none; gap:8px; }
+    body.m-menu #holds { display:flex; }
+    body.m-menu #zoneM { bottom:158px; }
+    #holds button { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px;
+      border:1.5px solid var(--c); border-radius:14px; background:#070a11; }
+    #holds button:active { background:color-mix(in srgb, var(--c) 25%, #070a11); }
+    #holds svg { width:54px; height:54px; stroke:var(--c); stroke-width:3; fill:none; }
+    #holds b { font-size:12px; letter-spacing:.14em; color:#cfd9e8; }
+  </style>
+</head>
+<body class="m-menu">
+
+<section class="screen on" id="setup">
+  <div>
+    <div class="mark">LINK</div>
+    <div class="rule"><i></i><i></i><i></i></div>
+  </div>
+  <button id="connect">接続</button>
+  <div class="status" id="status"></div>
+  <div class="room">ROOM <span id="room">...</span></div>
+  <details>
+    <summary>センサーを使えないとき</summary>
+    <p>iPhone は Safari で開いてください。Android の Brave は「設定 → サイトの設定 → モーションセンサー」で許可して再読み込みしてください。見つからなければ同じURLを Chrome で開いてください。画面の自動回転はオフがおすすめです。</p>
+  </details>
+</section>
+
+<section class="screen" id="controller">
+  <div class="bar">
+    <button id="menuBtn">MENU</button>
+    <button id="resetBtn">RESET</button>
+    <button id="extraBtn"></button>
+  </div>
+  <div id="banner">RECONNECTING</div>
+  <div class="stage">
+    <div class="zone" id="zoneM" data-zone="M">
+      <svg id="ring" viewBox="0 0 100 100"><circle id="ringTrack" cx="50" cy="50" r="42"/><circle id="ringFill" cx="50" cy="50" r="42"/></svg>
+      <div class="glyph" id="glyphM">TAP</div>
+      <div class="sub" id="subM"></div>
+    </div>
+    <div class="zone" id="zoneA"><div class="turn"><div class="glyph"></div><div class="sub"></div></div></div>
+    <div class="zone" id="zoneB"><div class="turn"><div class="glyph"></div><div class="sub"></div></div></div>
+    <div id="holds">
+      <button data-game="blade" style="--c:var(--cyan)"><svg viewBox="0 0 60 60"><rect x="20" y="6" width="20" height="40" rx="4"/><circle cx="30" cy="11" r="1.5"/><path d="M30 6V1"/></svg><b>BLADE</b></button>
+      <button data-game="lancer" style="--c:var(--amber)"><svg viewBox="0 0 60 60"><path d="M22 18h16l6 26H16z"/><path d="M16 36L4 42M44 36l12 6"/></svg><b>LANCER</b></button>
+      <button data-game="runner" style="--c:var(--magenta)"><svg viewBox="0 0 60 60"><rect x="10" y="20" width="40" height="20" rx="4"/><path d="M4 30h6M50 30h6"/></svg><b>RUNNER</b></button>
+    </div>
+  </div>
+</section>
+
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const room = (new URLSearchParams(location.search).get('room') || '').toUpperCase();
+const statusEl = $('status'), connectBtn = $('connect');
+$('room').textContent = room || '-';
+
+const ACCENT = { menu:'#e8f0ff', blade:'#1ae6ff', lancer:'#ffae29', runner:'#ff2ab8' };
+let mode = 'menu';
+
+let ws = null;
+let running = false;
+let gotOrientation = false;
+let q = { x:0, y:0, z:0, w:1 };
+let currentAccel = { x:0, y:0, z:0 };
+let gravity = null;
+let spin = 0;
+let wakeLock = null;
+const rad = Math.PI / 180;
+const setStatus = text => { statusEl.textContent = text; };
+const finite = value => Number.isFinite(value) ? value : 0;
+
+// ---- layouts ----
+function setMode(next, extra) {
+  releaseAll();
+  mode = ACCENT[next] ? next : 'menu';
+  document.body.className = 'm-' + mode;
+  document.body.style.setProperty('--accent', ACCENT[mode]);
+  const runner = mode === 'runner';
+  $('zoneM').style.display = runner ? 'none' : 'flex';
+  $('zoneA').style.display = $('zoneB').style.display = runner ? 'flex' : 'none';
+  $('glyphM').textContent = mode === 'lancer' ? 'FIRE' : 'TAP';
+  $('subM').textContent = mode === 'lancer' ? 'HOLD = LANCE' : mode === 'menu' ? 'HOLD → TAP' : '';
+  $('extraBtn').style.visibility = extra ? 'visible' : 'hidden';
+  $('extraBtn').textContent = extra || '';
+  $('menuBtn').style.visibility = mode === 'menu' ? 'hidden' : 'visible';
+  if (runner) layoutWheel(true);
+}
+function show(id) {
+  for (const el of document.querySelectorAll('.screen')) el.classList.toggle('on', el.id === id);
+}
+
+// Runner: the phone is a wheel held landscape. Whichever half is under the left thumb
+// brakes, the right half boosts; labels turn upright for the way it is held.
+let leftIsTop = true;
+function layoutWheel(force) {
+  const xUp = rotate({ x:1, y:0, z:0 }, q).z;    // phone's right edge, up component
+  let next = leftIsTop;
+  if (xUp > 0.35) next = true;                     // top edge points left
+  else if (xUp < -0.35) next = false;              // top edge points right
+  if (!force && (next === leftIsTop || fingers.size)) return;
+  leftIsTop = next;
+  const turn = leftIsTop ? 'rotate(90deg)' : 'rotate(-90deg)';
+  const [left, right] = leftIsTop ? [$('zoneA'), $('zoneB')] : [$('zoneB'), $('zoneA')];
+  left.dataset.zone = 'L'; right.dataset.zone = 'R';
+  for (const [el, g, s] of [[left, 'BRAKE', 'HOLD'], [right, 'BOOST', 'TAP']]) {
+    const t = el.querySelector('.turn');
+    t.style.transform = turn;
+    t.querySelector('.glyph').textContent = g;
+    t.querySelector('.sub').textContent = s;
+  }
+}
+
+// ---- sensors ----
+function multiply(a, b) {
+  return {
+    x: a.w*b.x + a.x*b.w + a.y*b.z - a.z*b.y,
+    y: a.w*b.y - a.x*b.z + a.y*b.w + a.z*b.x,
+    z: a.w*b.z + a.x*b.y - a.y*b.x + a.z*b.w,
+    w: a.w*b.w - a.x*b.x - a.y*b.y - a.z*b.z,
+  };
+}
+function rotate(v, p) {
+  // p * (v,0) * inverse(p), assuming unit quaternion p.
+  const ix = p.w*v.x + p.y*v.z - p.z*v.y;
+  const iy = p.w*v.y + p.z*v.x - p.x*v.z;
+  const iz = p.w*v.z + p.x*v.y - p.y*v.x;
+  const iw = -p.x*v.x - p.y*v.y - p.z*v.z;
+  return {
+    x: ix*p.w + iw*(-p.x) + iy*(-p.z) - iz*(-p.y),
+    y: iy*p.w + iw*(-p.y) + iz*(-p.x) - ix*(-p.z),
+    z: iz*p.w + iw*(-p.z) + ix*(-p.y) - iy*(-p.x),
+  };
+}
+function axisAngle(x, y, z, angle) {
+  const s = Math.sin(angle/2);
+  return { x:x*s, y:y*s, z:z*s, w:Math.cos(angle/2) };
+}
+function onOrientation(event) {
+  if (![event.alpha, event.beta, event.gamma].every(Number.isFinite)) return;
+  // W3C Device Orientation axes: intrinsic Z(alpha) -> X(beta) -> Y(gamma).
+  const qz = axisAngle(0,0,1, event.alpha*rad);
+  const qx = axisAngle(1,0,0, event.beta*rad);
+  const qy = axisAngle(0,1,0, event.gamma*rad);
+  q = multiply(multiply(qz, qx), qy);
+  gotOrientation = true;
+}
+function onMotion(event) {
+  const a = event.acceleration;
+  const ag = event.accelerationIncludingGravity;
+  let deviceA;
+  if (a && [a.x, a.y, a.z].every(Number.isFinite)) {
+    deviceA = { x:a.x, y:a.y, z:a.z };
+  } else if (ag && [ag.x, ag.y, ag.z].every(Number.isFinite)) {
+    if (!gravity) gravity = { x:ag.x, y:ag.y, z:ag.z };
+    const k = .02; // slow gravity estimate; removes low-frequency translation
+    gravity = { x:gravity.x*(1-k)+ag.x*k, y:gravity.y*(1-k)+ag.y*k, z:gravity.z*(1-k)+ag.z*k };
+    deviceA = { x:ag.x-gravity.x, y:ag.y-gravity.y, z:ag.z-gravity.z };
+  } else {
+    deviceA = { x:0, y:0, z:0 };
+  }
+  // Device-space acceleration -> ENU -> Unity coordinate order (east, up, north).
+  const enu = rotate(deviceA, q);
+  currentAccel = { x:enu.x, y:enu.z, z:enu.y };
+  const r = event.rotationRate;
+  spin = r ? Math.hypot(finite(r.alpha), finite(r.beta), finite(r.gamma)) : 0;
+}
+
+// ---- link ----
+function send(obj) {
+  if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(obj));
+}
+function flash(ms) {
+  document.body.classList.add('flash');
+  clearTimeout(flash.timer);
+  flash.timer = setTimeout(() => document.body.classList.remove('flash'), Math.max(60, Math.min(220, ms)));
+}
+function connect() {
+  return new Promise((resolve, reject) => {
+    const scheme = location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const sock = new WebSocket(`${scheme}//${location.host}/ws?role=phone&room=${encodeURIComponent(room)}`);
+    ws = sock;
+    sock.onopen = () => { $('banner').classList.remove('on'); resolve(); };
+    sock.onerror = () => reject(new Error('接続できません'));
+    sock.onclose = event => {
+      if (ws !== sock) return;            // an older socket; a newer one is already in use
+      releaseAll();
+      if (running && event.code !== 4000) {
+        // Dropped mid-session: keep the controller on screen and rejoin on our own.
+        $('banner').classList.add('on');
+        clearTimeout(retryTimer);
+        retryTimer = setTimeout(rejoin, 1200);
+        return;
+      }
+      running = false;
+      connectBtn.disabled = false;
+      connectBtn.classList.remove('busy');
+      show('setup');
+      setStatus(event.code === 4000 ? '別の端末が接続中' : '接続できません');
+    };
+    sock.onmessage = ({ data }) => {
+      try {
+        const msg = JSON.parse(data);
+        if (msg.type === 'error') setStatus(msg.message);
+        else if (msg.type === 'mode') setMode(msg.mode, msg.extra);
+        else if (msg.type === 'haptic') {
+          flash(finite(msg.ms));
+          if (navigator.vibrate) navigator.vibrate(Math.min(400, finite(msg.ms)));
+        }
+      } catch {}
+    };
+  });
+}
+let retryTimer = 0;
+function rejoin() {
+  if (!running) return;
+  if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) return;
+  connect().catch(() => {});   // a failed attempt closes the socket, which schedules the next try
+}
+async function keepAwake() {
+  try { if ('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen'); } catch {}
+}
+document.addEventListener('visibilitychange', () => {
+  if (!running || document.visibilityState !== 'visible') return;
+  keepAwake();
+  rejoin();   // the browser may have dropped the socket while the page was hidden
+});
+window.addEventListener('online', rejoin);
+
+connectBtn.addEventListener('click', async () => {
+  if (!/^[A-F0-9]{8}$/.test(room)) { setStatus('QRを読み直してください'); return; }
+  if (!window.isSecureContext) { setStatus('HTTPSで開いてください'); return; }
+  connectBtn.disabled = true;
+  connectBtn.classList.add('busy');
+  try {
+    // Call BOTH permission requests from the same physical tap (important on iOS).
+    const requests = [];
+    if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+      requests.push(DeviceOrientationEvent.requestPermission());
+    }
+    if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') {
+      requests.push(DeviceMotionEvent.requestPermission());
+    }
+    const results = await Promise.all(requests);
+    if (results.some(state => state !== 'granted')) throw new Error('センサーが許可されていません');
+    window.addEventListener('deviceorientation', onOrientation);
+    window.addEventListener('devicemotion', onMotion);
+    setStatus('');
+    await connect();
+    running = true;
+    keepAwake();
+    setMode('menu', null);
+    show('controller');
+  } catch (e) {
+    setStatus(e.message || '接続できません');
+    connectBtn.disabled = false;
+    connectBtn.classList.remove('busy');
+  }
+});
+
+// ---- touch zones: each zone presses on its first finger and releases on its last ----
+const fingers = new Map();        // pointerId -> zone element
+const pressedAt = new Map();      // zone element -> time
+function zoneFingers(el) { let n = 0; for (const z of fingers.values()) if (z === el) n++; return n; }
+function press(el) {
+  pressedAt.set(el, performance.now());
+  el.classList.add('down');
+  send({ type:'touch', down:true, zone:el.dataset.zone });
+}
+function release(el) {
+  el.classList.remove('down');
+  const held = Math.round(performance.now() - (pressedAt.get(el) || performance.now()));
+  pressedAt.delete(el);
+  send({ type:'touch', down:false, held, zone:el.dataset.zone });
+}
+function releaseAll() {
+  const zones = new Set(fingers.values());
+  fingers.clear();
+  for (const el of zones) release(el);
+}
+for (const el of document.querySelectorAll('.zone')) {
+  el.addEventListener('pointerdown', event => {
+    event.preventDefault();
+    if (!zoneFingers(el)) press(el);
+    fingers.set(event.pointerId, el);
+  });
+}
+for (const name of ['pointerup', 'pointercancel']) {
+  window.addEventListener(name, event => {
+    const el = fingers.get(event.pointerId);
+    if (!el) return;
+    fingers.delete(event.pointerId);
+    if (!zoneFingers(el)) release(el);
+  });
+}
+document.addEventListener('contextmenu', event => event.preventDefault());
+
+$('menuBtn').addEventListener('click', () => send({ type:'button', id:'menu' }));
+$('resetBtn').addEventListener('click', () => send({ type:'recenter' }));
+$('extraBtn').addEventListener('click', () => send({ type:'button', id:'next' }));
+for (const button of document.querySelectorAll('#holds button')) {
+  button.addEventListener('click', () => send({ type:'select', game:button.dataset.game }));
+}
+
+// Lance charge ring (same timings as the game: 0.28 s delay, 1.1 s to full).
+const ringFill = $('ringFill'), ringLength = 2 * Math.PI * 42;
+ringFill.style.strokeDasharray = ringLength;
+function frame() {
+  if (mode === 'lancer') {
+    const at = pressedAt.get($('zoneM'));
+    const charge = at ? Math.min(1, Math.max(0, ((performance.now() - at) / 1000 - 0.28) / 1.1)) : 0;
+    ringFill.style.strokeDashoffset = ringLength * (1 - charge);
+    ringFill.classList.toggle('full', charge >= 1);
+  }
+  if (mode === 'runner') layoutWheel(false);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+// Sensor packets at 60 Hz. t lets the game measure even steps despite network jitter.
+window.setInterval(() => {
+  if (!running || !gotOrientation) return;
+  const clamp = (n, max) => Math.max(-max, Math.min(max, finite(n)));
+  send({
+    type:'motion', t:Math.round(performance.now()),
+    qx:q.x, qy:q.y, qz:q.z, qw:q.w,
+    ax:clamp(currentAccel.x, 40), ay:clamp(currentAccel.y, 40), az:clamp(currentAccel.z, 40),
+    spin:clamp(spin, 2000),
+  });
+}, 1000/60);
+</script>
+</body>
+</html>

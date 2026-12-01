@@ -1,0 +1,13 @@
+/Unity/Library/
+/Unity/Temp/
+/Unity/Logs/
+/Unity/obj/
+/Unity/UserSettings/
+/Server/node_modules/
+/.runtime/
+/.tools/
+/Build/
+/Build.old/
+/Charts/_template/
+.claude/
+*.local.json
